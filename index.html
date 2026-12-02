@@ -461,8 +461,12 @@ body.m .bnav{padding-left:calc(4px + env(safe-area-inset-left));padding-right:ca
           <li><b>免責。</b>本ツールの利用によって生じた損害（入力データの消失など）について、制作者は責任を負いません。入力内容はお使いの端末のブラウザにだけ保存されるため、大切なシートは「JSON出力」で控えを取ってください。</li>
           <li>この規約は予告なく変更することがあります。変更後は、変更後の規約が適用されます。</li>
         </ul></dd>
-      <dt>ツールのバージョン</dt><dd>バージョン1.01（2026年11月26日）</dd>
+      <dt>ツールのバージョン</dt><dd>バージョン1.1（2026年12月2日）</dd>
       <dt>変更履歴</dt><dd>
+        <b>バージョン1.1</b>（2026年12月2日）
+        <ul>
+          <li>クリティカル値の計算を直しました。これまでは常に13と表示していましたが、T6の表どおり【敏捷】＋【幸運】から求めます（0〜6→13〈クリティカル不可〉、7〜13→12、14〜20→11、21以上→10）。マスター・サーヴァント・サブマスター・トループの画面と画像に反映されます。</li>
+        </ul>
         <b>バージョン1.01</b>（2026年11月26日）
         <ul>
           <li>IFGO（PvE）で「改造宝具」が取得できなかった不具合を直しました。サーヴァントの宝具として取得できます。</li>
@@ -527,7 +531,8 @@ body.m .bnav{padding-left:calc(4px + env(safe-area-inset-left));padding-right:ca
   <div class="card" id="ab-rules"><h2>計算ルール</h2>
     <ul>
       <li>能力値のランク：合計英雄点 1〜9 は1点で1ランク、A+(10)以上は1ランク2点（A+＝11点、A++＝13点、EX＝15点、EX+＝17点）。</li>
-      <li>マスターHP＝耐久×3＋10（テクニック＋6）、FP＝筋力＋魔力＋幸運（テクニック＋2）。サーヴァントHP＝耐久×3＋20（テクニック＋12）、FP＝筋力＋魔力＋幸運＋2（テクニック＋6）。頑強はHP＋6。クリティカル値13（T6シートの表記）。</li>
+      <li>マスターHP＝耐久×3＋10（テクニック＋6）、FP＝筋力＋魔力＋幸運（テクニック＋2）。サーヴァントHP＝耐久×3＋20（テクニック＋12）、FP＝筋力＋魔力＋幸運＋2（テクニック＋6）。頑強はHP＋6。</li>
+      <li>クリティカル値は【敏捷】＋【幸運】で決まります：0〜6→13（クリティカル不可）、7〜13→12、14〜20→11、21以上→10（マスター・サーヴァント・サブマスター・トループ共通）。スキル・宝具などで戦闘中に下がる分は含めていません。</li>
       <li>先制・逃走・追跡の基準値＝(【敏捷】＋【幸運】)/2(切上げ)。騎乗・長柄・射撃の補正を反映します。</li>
       <li>効果文の「初期英雄点-n」「最大HP+n」「最大FP+n」などは自動で集計します。</li>
     </ul>
@@ -540,7 +545,7 @@ body.m .bnav{padding-left:calc(4px + env(safe-area-inset-left));padding-right:ca
   <div class="card" id="ab-env"><h2>動作環境</h2>
     <ul>
       <li>PC・スマートフォンの最新のブラウザ（Chrome／Edge／Safari／Firefox）。画面幅が狭いと自動でスマホ版の画面になります（メニューの「表示」で切り替え可）。</li>
-      <li>ツールのバージョン：バージョン1.01（保存・JSONのデータ形式は version 4）</li>
+      <li>ツールのバージョン：バージョン1.1（保存・JSONのデータ形式は version 4）</li>
     </ul>
   </div>
 </section>
@@ -763,6 +768,8 @@ const APP_ID = "seihai-trpg-charasheet-multi";
 const RANKS = ["E-","E","E+","D","D+","C","C+","B","B+","A","A+","A++","EX","EX+"];
 /* 必要英雄点（合計）：A+(10)以上は1ランク2点 */
 const PTS = [0,1,2,3,4,5,6,7,8,9,11,13,15,17];
+/* クリティカル値（T6）：【敏捷】＋【幸運】が 0〜6→13（クリティカル不可）、7〜13→12、14〜20→11、21以上→10 */
+const critOf = v => { const t = v.agi + v.luk; return t <= 6 ? 13 : t <= 13 ? 12 : t <= 20 ? 11 : 10; };
 const rankIdx = p => { let i = 0; for(let k = 0; k < PTS.length; k++) if(p >= PTS[k]) i = k; return i; };
 const STATS = [["str","筋力"],["end","耐久"],["agi","敏捷"],["mag","魔力"],["luk","幸運"]];
 const EXPLORE = [["body","肉体"],["per","知覚"],["cul","教養"]];
@@ -1322,7 +1329,7 @@ function compute(s){
   return {c, warn:W, check, tr:trR, sub:sbR,
     m:mOut,
     s:{v:sv, hp:shp, fp:sfp, init, flee, chase, hero:{init:sTotalInit,mod:sMod,spent:sSpent,rem:sRem}, exRem:18 - sExSpent,
-       crit:13, mods}};
+       crit:critOf(sv), mods}};
 }
 const SUB_GEN = "回路連結(サブマスター)：\n汎用マスタースキル「回路連結」と効果は同じ。ただし、自陣営のサーヴァントに加えてメインとなるマスターも対象とできる。";
 /* 固有マスタースキルの枠の説明 */
@@ -1656,7 +1663,7 @@ function renderForm(){
 }
 function updateComputed(R){
   const ex = {"m.b.init":R.m.b.init,"m.b.flee":R.m.b.flee,"m.b.chase":R.m.b.chase,
-              ...Object.fromEntries([["b",R.sub],...R.tr.map((t,i) => [`tr${i}`,t])].flatMap(([p,r]) => [[`${p}.b.init`,r.base],[`${p}.b.flee`,r.base],[`${p}.b.chase`,r.base],[`${p}.b.B`,r.v.str],[`${p}.b.Q`,r.v.agi],[`${p}.b.A`,r.v.mag],[`${p}.b.EX`,r.v.luk],[`${p}.b.crit`,13]])),"m.b.B":R.m.v.str,"m.b.Q":R.m.v.agi,"m.b.A":R.m.v.mag,"m.b.EX":R.m.v.luk,"m.b.crit":13,
+              ...Object.fromEntries([["b",R.sub],...R.tr.map((t,i) => [`tr${i}`,t])].flatMap(([p,r]) => [[`${p}.b.init`,r.base],[`${p}.b.flee`,r.base],[`${p}.b.chase`,r.base],[`${p}.b.B`,r.v.str],[`${p}.b.Q`,r.v.agi],[`${p}.b.A`,r.v.mag],[`${p}.b.EX`,r.v.luk],[`${p}.b.crit`,critOf(r.v)]])),"m.b.B":R.m.v.str,"m.b.Q":R.m.v.agi,"m.b.A":R.m.v.mag,"m.b.EX":R.m.v.luk,"m.b.crit":critOf(R.m.v),
               "s.b.init":R.s.init,"s.b.flee":R.s.flee,"s.b.chase":R.s.chase,"s.b.B":R.s.v.str,"s.b.Q":R.s.v.agi,"s.b.A":R.s.v.mag,"s.b.EX":R.s.v.luk,"s.b.crit":R.s.crit};
   document.querySelectorAll("[data-c]").forEach(el => {
     const k = el.dataset.c; const e = R.c[k];
@@ -1807,7 +1814,7 @@ function gridMaster(s, R){
     g.L(r,1,1,1,l).V(r,2,1,1,RANKS[R.m.v[k]],{color: R.m.v[k] > R.m.caps[k] ? "#c00000" : undefined}).V(r,3,1,1,R.m.v[k]).V(r,4,1,1,num(st.mod)).L(r,5,1,1,"＋").V(r,6,1,1,num(st.p)).L(r,7,1,1,"＝").V(r,8,1,1,R.m.pts[k]);
   });
   ["先制基準値","逃走基準値","追跡基準値","B攻撃基準値","Q攻撃基準値","A攻撃基準値","奇襲防御基準値","クリティカル値"].forEach((t,i) => g.L(15,1+i,1,1,t));
-  [R.m.b.init, R.m.b.flee, R.m.b.chase, R.m.v.str, R.m.v.agi, R.m.v.mag, R.m.v.luk, 13].forEach((t,i) => g.V(16,1+i,1,1,t));
+  [R.m.b.init, R.m.b.flee, R.m.b.chase, R.m.v.str, R.m.v.agi, R.m.v.mag, R.m.v.luk, critOf(R.m.v)].forEach((t,i) => g.V(16,1+i,1,1,t));
   g.L(17,1,2,1,"探索関係").L(17,2,1,1,"残り割り振りP");
   ["肉体","知覚","教養","肉体判定基準値","知覚判定基準値","教養判定基準値"].forEach((t,i) => g.L(17,3+i,1,1,t));
   g.V(18,2,1,1,R.m.exRem); EXPLORE.forEach(([k],i) => { g.V(18,3+i,1,1,exVal(m,k)); g.V(18,6+i,1,1,exVal(m,k)*10); });
@@ -1921,7 +1928,7 @@ function gridSub(s, R){
   ["能力値","ランク","能力値","修正値","＋","P割り振り","＝","合計値"].forEach((t,i) => g.L(8,1+i,1,1,t));
   statRows(g, b, 9, r, [1,2,1,3,4,5,6,7,8]);
   ["先制基準値","逃走基準値","追跡基準値","B攻撃基準値","Q攻撃基準値","A攻撃基準値","奇襲防御基準値","クリティカル値"].forEach((t,i) => g.L(14,1+i,1,1,t));
-  [r.base, r.base, r.base, r.v.str, r.v.agi, r.v.mag, r.v.luk, 13].forEach((t,i) => g.V(15,1+i,1,1,t));
+  [r.base, r.base, r.base, r.v.str, r.v.agi, r.v.mag, r.v.luk, critOf(r.v)].forEach((t,i) => g.V(15,1+i,1,1,t));
   const row = skillSection(g, 16, "スキル", [{name:"回路連結(サブマスター)", effect:SUB_GEN}]);
   g.box(1,1,row-1,8);
   return g;
@@ -1938,7 +1945,7 @@ function gridTroop(t, r){
   ["能力値","ランク","能力値","修正値","＋","P割り振り","＝","合計値"].forEach((x,i) => g.L(6,1+i,1,1,x));
   statRows(g, t, 7, r, [1,2,1,3,4,5,6,7,8]);
   ["先制基準値","逃走基準値","追跡基準値","B攻撃基準値","Q攻撃基準値","A攻撃基準値","奇襲防御基準値","クリティカル値"].forEach((x,i) => g.L(12,1+i,1,1,x));
-  [r.base, r.base, r.base, r.v.str, r.v.agi, r.v.mag, r.v.luk, 13].forEach((x,i) => g.V(13,1+i,1,1,x));
+  [r.base, r.base, r.base, r.v.str, r.v.agi, r.v.mag, r.v.luk, critOf(r.v)].forEach((x,i) => g.V(13,1+i,1,1,x));
   g.box(1,1,13,8);
   return g;
 }
