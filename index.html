@@ -461,8 +461,16 @@ body.m .bnav{padding-left:calc(4px + env(safe-area-inset-left));padding-right:ca
           <li><b>免責。</b>本ツールの利用によって生じた損害（入力データの消失など）について、制作者は責任を負いません。入力内容はお使いの端末のブラウザにだけ保存されるため、大切なシートは「JSON出力」で控えを取ってください。</li>
           <li>この規約は予告なく変更することがあります。変更後は、変更後の規約が適用されます。</li>
         </ul></dd>
-      <dt>ツールのバージョン</dt><dd>バージョン1.1（2026年12月2日）</dd>
+      <dt>ツールのバージョン</dt><dd>バージョン1.21（2026年12月7日）</dd>
       <dt>変更履歴</dt><dd>
+        <b>バージョン1.21</b>（2026年12月7日）
+        <ul>
+          <li>内部のコードを整理し、重複していた処理をまとめて軽くしました（入力・計算・画像・JSON・コマ出力の結果は変わりません）。</li>
+        </ul>
+        <b>バージョン1.2</b>（2026年12月7日）
+        <ul>
+          <li>画像出力のファイル名を、真名や名前が分からない形に変えました：「マスター」「サーヴァント」「公開データ」「サブマスター」「全シート」。トループは1体ずつ「トループ_001」「トループ_002」…として書き出します（GM管理からの書き出しも同じ）。</li>
+        </ul>
         <b>バージョン1.1</b>（2026年12月2日）
         <ul>
           <li>クリティカル値の計算を直しました。これまでは常に13と表示していましたが、T6の表どおり【敏捷】＋【幸運】から求めます（0〜6→13〈クリティカル不可〉、7〜13→12、14〜20→11、21以上→10）。マスター・サーヴァント・サブマスター・トループの画面と画像に反映されます。</li>
@@ -503,7 +511,7 @@ body.m .bnav{padding-left:calc(4px + env(safe-area-inset-left));padding-right:ca
 
   <div class="card" id="ab-output"><h2>出力</h2>
     <table class="kv">
-      <tr><th>画像出力</th><td>プレビュー中のシート（マスター／サーヴァント／公開データ／サブマスター／トループ／全シート）をPNG（2倍解像度）で書き出し。参照シートと同じ行・列・結合セル・灰色見出しで描画します。未入力のスキル・宝具は行ごと省きます。</td></tr>
+      <tr><th>画像出力</th><td>プレビュー中のシート（マスター／サーヴァント／公開データ／サブマスター／トループ／全シート）をPNG（2倍解像度）で書き出し。参照シートと同じ行・列・結合セル・灰色見出しで描画します。未入力のスキル・宝具は行ごと省きます。ファイル名は真名・名前を入れず種類だけ（「マスター.png」「サーヴァント.png」など）。トループは1体ずつ「トループ_001.png」「トループ_002.png」…として書き出します。</td></tr>
       <tr><th>JSON出力・読込</th><td>シートの全データを1つのファイルに書き出し・読み込み。書き出し→読み込みで、データ・計算結果・画像が完全に同じになることを確認済みです。以前の形式のファイルも読み込めます。</td></tr>
       <tr><th>貼り付け用コマ出力</th><td>CCFOLIA／CriticalStage形式のコマデータ（マスター・サーヴァント・サブマスター・各トループ）。サーヴァントのコマ名は「PL名＋鯖」。メモにはPL・アライメント・属性・強化属性・ステータスを記載（クラス名は載せず、「強化属性を隠蔽する」がオンなら強化属性は「なし」）。</td></tr>
     </table>
@@ -545,7 +553,7 @@ body.m .bnav{padding-left:calc(4px + env(safe-area-inset-left));padding-right:ca
   <div class="card" id="ab-env"><h2>動作環境</h2>
     <ul>
       <li>PC・スマートフォンの最新のブラウザ（Chrome／Edge／Safari／Firefox）。画面幅が狭いと自動でスマホ版の画面になります（メニューの「表示」で切り替え可）。</li>
-      <li>ツールのバージョン：バージョン1.1（保存・JSONのデータ形式は version 4）</li>
+      <li>ツールのバージョン：バージョン1.21（保存・JSONのデータ形式は version 4）</li>
     </ul>
   </div>
 </section>
@@ -951,11 +959,11 @@ const isInfoType = t => /タイプ：情報探索系/.test(t || "");
 const sysBanMaster = (s = state) => isPve(s) ? PVE_BAN_MASTER : [];
 /* 取得できない理由（取得できるなら ""） */
 function pveBan(path, it, s = state){
-  const n = String((it && it.name) || ""), fx = String((it && it.effect) || "");
+  const n = String((it && it.name) || "");
   if(path === "master.unique" && banHit(sysBanMaster(s), n)) return `${SYS_SHORT[sysOf(s)]}では取得不可のマスタースキル`;
   if(!isPve(s)) return "";
   if(PVE_SOUL.some(b => n.includes(b))) return "魂喰らいとその関連スキル";
-  if(isInfoType(fx)) return "タイプ：情報探索系";
+  if(isInfoType(String((it && it.effect) || ""))) return "タイプ：情報探索系";
   return "";
 }
 function pveBanList(s){
@@ -1355,47 +1363,44 @@ function fld(label, path, o = {}){
 }
 const C_ = k => `<span data-c="${k}"></span>`;
 const FX = k => `<div class="fx" data-c="${k}"></div>`;
-function statTable(who){
-  const S = who === "servant", p = S ? "s" : "m";
-  const head = `<tr><th>能力</th><th>修正値</th><th>P割り振り</th><th>合計</th><th>ランク</th><th>能力値</th>${S ? "" : "<th>上限</th>"}</tr>`;
+/* 能力値の表（base＝データの場所、p＝計算結果の接頭辞、cap＝上限の列、g＝成長点の列） */
+function statInputs(base, p, cap, g){
+  const head = `<tr><th>能力</th><th>修正値</th>${g ? "<th>成長点</th>" : ""}<th>P割り振り</th><th>合計</th><th>ランク</th><th>能力値</th>${cap ? "<th>上限</th>" : ""}</tr>`;
   const rows = STATS.map(([k,label]) => {
-    const b = `${who}.stats.${k}`, idp = `${who}-${k}`;
-    const tail = S ? "" : `<td>${C_(`m.${k}.cap`)}</td>`;
-    return `<tr><td>${label}</td>
-      <td><input type="number" id="${idp}-m" aria-label="${label}の修正値" data-b="${b}.mod" data-t="n" value="${num(getPath(state,b+".mod"))}"></td>
-
-      <td><input type="number" id="${idp}-p" aria-label="${label}のP割り振り" data-b="${b}.p" data-t="n" min="0" max="17" value="${num(getPath(state,b+".p"))}"></td>
-      <td class="calc">${C_(`${p}.${k}.total`)}</td><td class="rank">${C_(`${p}.${k}.rank`)}</td><td class="calc">${C_(`${p}.${k}.val`)}</td>${tail}</tr>`;
+    const b = `${base}.stats.${k}`, idp = `${base.replace(/\./g,"-")}-${k}`;
+    const inp = (f, l, x) => `<td><input type="number" id="${idp}-${f[0]}" aria-label="${label}の${l}" data-b="${b}.${f}" data-t="n"${x} value="${num(getPath(state,`${b}.${f}`))}"></td>`;
+    return `<tr><td>${label}</td>${inp("mod","修正値","")}${g ? inp("g","成長点",' min="0" max="2"') : ""}${inp("p","P割り振り",' min="0" max="17"')}
+      <td class="calc">${C_(`${p}.${k}.total`)}</td><td class="rank">${C_(`${p}.${k}.rank`)}</td><td class="calc">${C_(`${p}.${k}.val`)}</td>${cap ? `<td>${C_(`${p}.${k}.cap`)}</td>` : ""}</tr>`;
   }).join("");
-  return `<div class="tbl-wrap"><table class="st">${head}${rows}</table></div>
+  return `<div class="tbl-wrap"><table class="st">${head}${rows}</table></div>`;
+}
+function statTable(who){
+  const S = who === "servant";
+  return `${statInputs(who, S ? "s" : "m", !S, false)}
   <p class="note">ランクは「修正値＋P割り振り」の合計英雄点で決まります。A+(10)以上は1ランク2点（A+＝11点、A++＝13点、EX＝15点、EX+＝17点）。</p>`;
 }
-function kpis(who){
-  const p = who === "master" ? "m" : "s";
-  return `<div class="kpis">
-    <div class="kpi"><small>初期英雄点</small><b>${C_(p+".hero.init")}</b></div>
-    <div class="kpi"><small>修正値</small><b>${C_(p+".hero.mod")}</b></div>
-    <div class="kpi"><small>割り振り済み</small><b>${C_(p+".hero.spent")}</b></div>
-    <div class="kpi"><small>残り配分</small><b>${C_(p+".hero.rem")}</b></div>
-    <div class="kpi"><small>最大HP</small><b>${C_(p+".hp")}</b></div>
-    <div class="kpi"><small>最大FP</small><b>${C_(p+".fp")}</b></div>
-  </div>
-  <p class="det">修正値の内訳：${C_(p+".hero.det")}${who==="servant" ? `<br>割り振り済みの内訳：${C_("s.hero.break")}` : ""}</p>`;
-}
+/* 英雄点・HP・FPの集計欄 */
+const kpiBox = p => `<div class="kpis">${[["初期英雄点","hero.init"],["修正値","hero.mod"],["割り振り済み","hero.spent"],["残り配分","hero.rem"],["最大HP","hp"],["最大FP","fp"]]
+  .map(([l,k]) => `<div class="kpi"><small>${l}</small><b>${C_(`${p}.${k}`)}</b></div>`).join("")}</div>`;
+const kpis = who => { const p = who === "master" ? "m" : "s";
+  return `${kpiBox(p)}
+  <p class="det">修正値の内訳：${C_(p+".hero.det")}${who==="servant" ? `<br>割り振り済みの内訳：${C_("s.hero.break")}` : ""}</p>`; };
+/* 基準値の欄 */
+const baseBox = (p, items) => `<div class="base">${items.map(([l,k]) => `<div><small>${l}</small><b>${C_(`${p}.b.${k}`)}</b></div>`).join("")}</div>`;
 function baseRow(who){
   const p = who === "master" ? "m" : "s";
   const items = [["先制基準値","init"],["逃走基準値","flee"],["追跡基準値","chase"],["B攻撃基準値","B"],["Q攻撃基準値","Q"],["A攻撃基準値","A"],
-    [who === "master" ? "奇襲防御基準値" : "EX防御基準値","EX"],["クリティカル値","crit"]].map(([l,k]) => [l, `${p}.b.${k}`]);
-  return `<div class="base">${items.map(([l,k]) => `<div><small>${l}</small><b>${C_(k)}</b></div>`).join("")}</div>`;
+    [who === "master" ? "奇襲防御基準値" : "EX防御基準値","EX"],["クリティカル値","crit"]];
+  return baseBox(p, items);
 }
 /* プリセットから項目を作る（選択欄用の group は持ち込まない） */
 const presetItem = p => { const x = clone(p); delete x.group; return x; };
 /* 各リストの上限（枠数）。cost＝その項目が使う枠数 */
 /* 固有マスタースキルの枠：副召喚主2枠、伝承保菌は「強化人間」と併せて持つと2枠（人外種族・霊基融合なら1枠） */
-function uniqueCost(it, s = state){
+function uniqueCost(it){
   const n = String((it && it.name) || "");
   if(n.includes("副召喚主")) return 2;
-  if(n.includes("伝承保菌")) return s.master.unique.some(u => String(u.name || "").includes("強化人間")) ? 2 : 1;
+  if(n.includes("伝承保菌")) return state.master.unique.some(u => String(u.name || "").includes("強化人間")) ? 2 : 1;
   return 1;
 }
 function listLimit(path){
@@ -1416,7 +1421,7 @@ function listUsage(path){
 function listEditor(path, title, hint, fields, presets, max){
   const arr = getPath(state, path);
   const U = listUsage(path);
-  const items = arr.map((it,i) => {
+  const items = arr.map((_,i) => {
     const body = fields.map(([k,l,t,w,options]) => fld(l, `${path}.${i}.${k}`, {type:t, w, options, rows: k === "effect" ? 6 : 2})).join("");
     return `<div class="item"><div class="item-h"><span class="no">#${i+1}</span>
       <button class="btn small" type="button" data-act="up" data-list="${path}" data-i="${i}" aria-label="上へ" ${i===0?"disabled":""}>↑</button>
@@ -1568,28 +1573,8 @@ function renderServant(){
 `;
 }
 const isFused = () => state.master.unique.some(x => (x.name || "").includes("霊基融合"));
-function simpleStats(base, p, cap){
-  const head = `<tr><th>能力</th><th>修正値</th><th>P割り振り</th><th>合計</th><th>ランク</th><th>能力値</th>${cap ? "<th>上限</th>" : ""}</tr>`;
-  const rows = STATS.map(([k,label]) => {
-    const b = `${base}.stats.${k}`, idp = `${base.replace(/\./g,"-")}-${k}`;
-    return `<tr><td>${label}</td>
-      <td><input type="number" id="${idp}-m" aria-label="${label}の修正値" data-b="${b}.mod" data-t="n" value="${num(getPath(state,b+".mod"))}"></td>
-      <td><input type="number" id="${idp}-p" aria-label="${label}のP割り振り" data-b="${b}.p" data-t="n" min="0" max="17" value="${num(getPath(state,b+".p"))}"></td>
-      <td class="calc">${C_(`${p}.${k}.total`)}</td><td class="rank">${C_(`${p}.${k}.rank`)}</td><td class="calc">${C_(`${p}.${k}.val`)}</td>${cap ? `<td>${C_(`${p}.${k}.cap`)}</td>` : ""}</tr>`;
-  }).join("");
-  return `<div class="tbl-wrap"><table class="st">${head}${rows}</table></div>`;
-}
-function simpleKpis(p){
-  return `<div class="kpis">
-    <div class="kpi"><small>初期英雄点</small><b>${C_(p+".hero.init")}</b></div>
-    <div class="kpi"><small>修正値</small><b>${C_(p+".hero.mod")}</b></div>
-    <div class="kpi"><small>割り振り済み</small><b>${C_(p+".hero.spent")}</b></div>
-    <div class="kpi"><small>残り配分</small><b>${C_(p+".hero.rem")}</b></div>
-    <div class="kpi"><small>最大HP</small><b>${C_(p+".hp")}</b></div>
-    <div class="kpi"><small>最大FP</small><b>${C_(p+".fp")}</b></div>
-  </div><p class="det">内訳：${C_(p+".hero.det")}</p>`;
-}
-const simpleBase = p => `<div class="base">${[["先制基準値","init"],["逃走基準値","flee"],["追跡基準値","chase"],["B攻撃基準値","B"],["Q攻撃基準値","Q"],["A攻撃基準値","A"],["奇襲防御基準値","EX"],["クリティカル値","crit"]].map(([l,k]) => `<div><small>${l}</small><b>${C_(`${p}.b.${k}`)}</b></div>`).join("")}</div>`;
+const simpleKpis = p => `${kpiBox(p)}<p class="det">内訳：${C_(p+".hero.det")}</p>`;
+const simpleBase = p => baseBox(p, [["先制基準値","init"],["逃走基準値","flee"],["追跡基準値","chase"],["B攻撃基準値","B"],["Q攻撃基準値","Q"],["A攻撃基準値","A"],["奇襲防御基準値","EX"],["クリティカル値","crit"]]);
 function troopFields(base, p){
   return `<div class="grid">
     ${fld("トループ名", `${base}.name`, {w:"w2"})}
@@ -1604,7 +1589,7 @@ function troopFields(base, p){
     ${fld("容姿", `${base}.appearance`, {type:"area",w:"full",rows:2})}
   </div>
   <div style="margin-top:10px">${simpleKpis(p)}</div>
-  ${simpleStats(base, p, false)}
+  ${statInputs(base, p, false)}
   ${simpleBase(p)}
   <div class="grid" style="margin-top:10px">
     ${fld("英雄点の手動修正", `${base}.heroMod`, {type:"num"})}
@@ -1633,7 +1618,7 @@ function renderExtra(){
       ${fld("容姿","sub.appearance",{type:"area",w:"full",rows:2})}
     </div>
     <div style="margin-top:10px">${simpleKpis("b")}</div>
-    ${simpleStats("sub","b",true)}
+    ${statInputs("sub","b",true)}
     ${simpleBase("b")}
     <div class="grid" style="margin-top:10px">
       ${fld("英雄点の手動修正","sub.heroMod",{type:"num"})}
@@ -1646,7 +1631,7 @@ function renderExtra(){
   <div class="card"><h2>従者（トループ） <span class="hint">最大3体</span></h2>
     <p class="note">T6シートの「トループシート1〜3」に相当します。初期英雄点は各シートで入力します（T6シートの初期値21）。強化属性は1つまで。HP＝耐久×3＋10／FP＝筋力＋魔力＋幸運。</p>
     <div class="list" style="margin-top:8px">
-      ${T.list.map((t,i) => `<div class="item"><div class="item-h"><span class="no">従者 #${i+1}</span>
+      ${T.list.map((_,i) => `<div class="item"><div class="item-h"><span class="no">従者 #${i+1}</span>
         <button class="btn small danger" type="button" data-act="del" data-list="troops.list" data-i="${i}">削除</button></div>
         ${troopFields(`troops.list.${i}`, `tr${i}`)}</div>`).join("") || `<div class="empty">まだありません。</div>`}
     </div>
@@ -1951,9 +1936,11 @@ function gridTroop(t, r){
 }
 function troopGrids(R){ return state.troops.list.map((t,i) => gridTroop(t, R.tr[i])); }
 function buildDoc(which, R){
+  const ti = /^troop(\d+)$/.exec(which);   /* トループ1体だけ（画像出力用） */
+  if(ti) which = "troop";
   const main = [gridMaster(state,R), gridServant(state,R), gridPublic(state,R)];
   const parts = which === "master" ? [gridMaster(state,R)] : which === "servant" ? [gridServant(state,R)] : which === "public" ? [gridPublic(state,R)]
-    : which === "sub" ? [gridSub(state,R)] : which === "troop" ? troopGrids(R) : [...main, ...(hasSub() ? [gridSub(state,R)] : []), ...troopGrids(R)];
+    : which === "sub" ? [gridSub(state,R)] : which === "troop" ? (ti ? [gridTroop(state.troops.list[+ti[1]], R.tr[+ti[1]])] : troopGrids(R)) : [...main, ...(hasSub() ? [gridSub(state,R)] : []), ...troopGrids(R)];
   if(!parts.length) parts.push(gridMaster(state,R));
   const lays = parts.map(g => layoutGrid(measureCtx, g));
   const W = Math.max(...lays.map(l => l.w)) + GS.margin*2;
@@ -1969,7 +1956,7 @@ function renderSheet(canvas, which, scale){
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, d.W, d.H);
   let y = GS.margin;
-  d.parts.forEach((g,i) => {
+  d.parts.forEach(g => {
     const L = layoutGrid(ctx, g);
     drawGrid(ctx, g, L, GS.margin, y);
     y += L.h + 28;
@@ -2123,33 +2110,38 @@ function restoreEditor(){
 }
 /* 単体WEB版：ファイルの書き出しはブラウザ標準のダウンロードで行う */
 function initDownloads(){}
+/* 書き出しが終わる（または取りやめる）まで待てるよう Promise を返す（トループの画像を1体ずつ続けて書き出すため） */
 function offerFile(filename, data, fallback){
-  const blob = data instanceof Blob ? data : new Blob([data], {type:"application/json"});
-  const standaloneIOS = window.navigator.standalone === true;
-  if(standaloneIOS && navigator.share && navigator.canShare){
-    let file = null;
-    try{ file = new File([blob], filename, {type: blob.type || "application/octet-stream"}); }catch(e){}
-    if(file && navigator.canShare({files:[file]})){
-      const share = () => navigator.share({files:[file]}).then(() => toast("書き出しました")).catch(e => {
-        if(e && e.name === "AbortError") return;
-        if(e && e.name === "NotAllowedError"){   /* 画像の作成に時間がかかり、タップ直後の扱いが切れた場合はもう一度タップしてもらう */
-          openModal("書き出し", `<p class="note" style="margin-top:0">「${esc(filename)}」の準備ができました。下のボタンから保存先（「"ファイル"に保存」など）を選んでください。</p>`,
-            [{label:"保存する", cls:"primary", fn:() => { closeModal(); navigator.share({files:[file]}).then(() => toast("書き出しました")).catch(err => { if(!err || err.name !== "AbortError") fallback(); }); }}]);
-          return;
-        }
-        fallback();
-      });
-      share(); return;
+  return new Promise(done => {
+    const blob = data instanceof Blob ? data : new Blob([data], {type:"application/json"});
+    const standaloneIOS = window.navigator.standalone === true;
+    if(standaloneIOS && navigator.share && navigator.canShare){
+      let file = null;
+      try{ file = new File([blob], filename, {type: blob.type || "application/octet-stream"}); }catch(e){}
+      if(file && navigator.canShare({files:[file]})){
+        navigator.share({files:[file]}).then(() => { toast("書き出しました"); done(); }).catch(e => {
+          if(e && e.name === "AbortError"){ done(); return; }
+          if(e && e.name === "NotAllowedError"){   /* 画像の作成に時間がかかった・続けて書き出す場合は、もう一度タップしてもらう */
+            openModal("書き出し", `<p class="note" style="margin-top:0">「${esc(filename)}」の準備ができました。下のボタンから保存先（「"ファイル"に保存」など）を選んでください。</p>`,
+              [{label:"スキップ", fn:() => { closeModal(); done(); }},
+               {label:"保存する", cls:"primary", fn:() => { closeModal(); navigator.share({files:[file]}).then(() => { toast("書き出しました"); done(); }).catch(err => { if(!err || err.name !== "AbortError") fallback(); done(); }); }}]);
+            return;
+          }
+          fallback(); done();
+        });
+        return;
+      }
     }
-  }
-  try{
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = filename; a.rel = "noopener"; a.style.display = "none";
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    toast("書き出しました");
-  }catch(e){ fallback(); }
+    try{
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename; a.rel = "noopener"; a.style.display = "none";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      toast("書き出しました");
+    }catch(e){ fallback(); }
+    setTimeout(done, 400);   /* 続けてダウンロードするときの間隔 */
+  });
 }
 
 /* =========================================================
@@ -2215,29 +2207,36 @@ function exportJson(){
   offerFile(name, text, () => openModal("JSON出力", `<p class="note" style="margin-top:0">この画面ではファイル保存が使えないため、内容をコピーして .json ファイルとして保存してください。</p><textarea class="mono" rows="16" readonly aria-label="JSON">${esc(text)}</textarea>`, [{label:"コピー", cls:"primary", fn:() => copyText(text)}], true));
 }
 const PV_LABEL = {master:"マスターシート",servant:"サーヴァントシート",public:"公開データ",sub:"サブマスターシート",troop:"従者（トループ）シート",all:"全シート"};
-function exportImage(mode = pvMode){
-  const cv = document.createElement("canvas"); renderSheet(cv, mode, 2);
-  const label = PV_LABEL[mode];
-  const base = (mode === "servant" || mode === "public" || mode === "troop") ? (state.servant.trueName || state.servant.cls) : mode === "sub" ? (state.sub.name || "submaster") : (state.master.name || "master");
-  saveCanvas(cv, safeName(`${base}_${label}.png`), label);
+/* 画像のファイル名は種類だけ（真名や名前は入れない）。トループは1体ずつ「トループ_001」「トループ_002」… */
+const IMG_NAME = {master:"マスター",servant:"サーヴァント",public:"公開データ",sub:"サブマスター",all:"全シート"};
+async function exportImage(mode = pvMode){
+  const jobs = mode === "troop" ? state.troops.list.map((_,i) => [`troop${i}`, `トループ_${String(i+1).padStart(3,"0")}`]) : [[mode, IMG_NAME[mode]]];
+  if(!jobs.length) jobs.push(["troop", "トループ_001"]);
+  /* 先に全部描いてから順に書き出す（GM管理では描く間だけ対象のシートに切り替えるため） */
+  const files = jobs.map(([which, name]) => { const cv = document.createElement("canvas"); renderSheet(cv, which, 2); return [cv, name]; });
+  for(const [cv, name] of files) await saveCanvas(cv, `${name}.png`, name);
 }
 /* 描いた画像をPNGで書き出す（書き出せない環境では画像を表示して保存してもらう） */
 function saveCanvas(cv, name, label){
-  cv.toBlob(blob => {
-    if(!blob){ toast("画像を作れませんでした"); return; }
-    offerFile(name, blob, () => openModal(`画像出力（${label}）`, `<p class="note" style="margin-top:0">この画面ではファイル保存が使えません。画像を右クリック（スマホは長押し）して保存してください。</p><img src="${cv.toDataURL("image/png")}" alt="${label}の画像">`, [], true));
-  }, "image/png");
+  return new Promise(done => cv.toBlob(async blob => {
+    if(!blob){ toast("画像を作れませんでした"); done(); return; }
+    await offerFile(name, blob, () => openModal(`画像出力（${label}）`, `<p class="note" style="margin-top:0">この画面ではファイル保存が使えません。画像を右クリック（スマホは長押し）して保存してください。</p><img src="${cv.toDataURL("image/png")}" alt="${label}の画像">`, [], true));
+    done();
+  }, "image/png"));
 }
 async function copyText(text){ try{ await navigator.clipboard.writeText(text); toast("コピーしました"); }catch(e){ toast("自動コピーできませんでした。テキストを選択してコピーしてください。"); } }
+/* コマの戦闘用チャットパレット（exAtk＝EXで攻撃もできる：サーヴァント） */
+function battleCmds(exAtk){
+  const ex = exAtk ? "EX攻撃/防御" : "EX防御";
+  return ["■リソース回復",":HP+",":FP+",":追加HP+",":追加FP+","■先制判定","2d6+({敏捷}+{幸運}+1)/2 【先制/追跡/逃走判定】","■攻撃/防御判定",
+    "2d6+{筋力} 【B攻撃/防御・出目固定無し】","2d6+{敏捷} 【Q攻撃/防御・出目固定無し】","2d6+{魔力} 【A攻撃/防御・出目固定無し】",`2d6+{幸運} 【${ex}・出目固定無し】`,
+    "1d6+6+{筋力} 【B攻撃/防御・出目固定あり】","1d6+6+{敏捷} 【Q攻撃/防御・出目固定あり】","1d6+6+{魔力} 【A攻撃/防御・出目固定あり】",`1d6+6+{幸運} 【${ex}・出目固定あり】`,
+    "■対抗判定","2d6+{筋力} 【B属性対抗ロール】","2d6+{敏捷} 【Q属性対抗ロール】","2d6+{魔力} 【A属性対抗ロール】","2d6+{幸運} 【幸運対抗ロール】"];
+}
 function ccfoliaPiece(kind){
   const R = compute(state); const isM = kind === "master";
   const ch = isM ? state.master : state.servant; const r = isM ? R.m : R.s; const t = r.v;
-  const lines = ["■リソース回復",":HP+",":FP+",":追加HP+",":追加FP+","■先制判定","2d6+({敏捷}+{幸運}+1)/2 【先制/追跡/逃走判定】","■攻撃/防御判定",
-    "2d6+{筋力} 【B攻撃/防御・出目固定無し】","2d6+{敏捷} 【Q攻撃/防御・出目固定無し】","2d6+{魔力} 【A攻撃/防御・出目固定無し】",
-    isM ? "2d6+{幸運} 【EX防御・出目固定無し】" : "2d6+{幸運} 【EX攻撃/防御・出目固定無し】",
-    "1d6+6+{筋力} 【B攻撃/防御・出目固定あり】","1d6+6+{敏捷} 【Q攻撃/防御・出目固定あり】","1d6+6+{魔力} 【A攻撃/防御・出目固定あり】",
-    isM ? "1d6+6+{幸運} 【EX防御・出目固定あり】" : "1d6+6+{幸運} 【EX攻撃/防御・出目固定あり】",
-    "■対抗判定","2d6+{筋力} 【B属性対抗ロール】","2d6+{敏捷} 【Q属性対抗ロール】","2d6+{魔力} 【A属性対抗ロール】","2d6+{幸運} 【幸運対抗ロール】",
+  const lines = [...battleCmds(!isM),
     ...["■探索判定","1d100<={肉体}*10 【肉体判定】","1d100<={知覚}*10 【知覚判定】","1d100<={教養}*10 【教養判定】",
     "1d100<={肉体}*10+{敏捷} 【軽業判定】","1d100<={肉体}*10+{耐久} 【持久判定】","1d100<={肉体}*10+{筋力} 【組み付き判定】",
     "1d100<={知覚}*10+{敏捷} 【目星判定】","1d100<={知覚}*10+{魔力} 【察知判定】","1d100<={知覚}*10+{敏捷} 【技巧判定】","1d100<={知覚}*10+{敏捷} 【隠蔽判定】",
@@ -2255,13 +2254,9 @@ function ccfoliaPiece(kind){
 }
 /* サブマスター・トループ用（参照シートのココフォリア出力と同じく探索判定なし） */
 function simplePiece(ent, r, name, extra){
-  const lines = ["■リソース回復",":HP+",":FP+",":追加HP+",":追加FP+","■先制判定","2d6+({敏捷}+{幸運}+1)/2 【先制/追跡/逃走判定】","■攻撃/防御判定",
-    "2d6+{筋力} 【B攻撃/防御・出目固定無し】","2d6+{敏捷} 【Q攻撃/防御・出目固定無し】","2d6+{魔力} 【A攻撃/防御・出目固定無し】","2d6+{幸運} 【EX防御・出目固定無し】",
-    "1d6+6+{筋力} 【B攻撃/防御・出目固定あり】","1d6+6+{敏捷} 【Q攻撃/防御・出目固定あり】","1d6+6+{魔力} 【A攻撃/防御・出目固定あり】","1d6+6+{幸運} 【EX防御・出目固定あり】",
-    "■対抗判定","2d6+{筋力} 【B属性対抗ロール】","2d6+{敏捷} 【Q属性対抗ロール】","2d6+{魔力} 【A属性対抗ロール】","2d6+{幸運} 【幸運対抗ロール】"];
   const ranks = STATS.map(([k,l]) => `${l}：${RANKS[r.v[k]]}`).join("\n");
   const memo = `■PL：${state.meta.pl}\n■アライメント：${ent.alignment}\n■属性：${ent.attr}・${ent.gender}\n${extra}\n■ステータス\n${ranks}`;
-  return JSON.stringify({kind:"character", data:{name, memo, initiative:r.base, commands:lines.join("\n"),
+  return JSON.stringify({kind:"character", data:{name, memo, initiative:r.base, commands:battleCmds(false).join("\n"),
     status:[{label:"HP",value:num(cur(ent.hpCur,r.hp)),max:r.hp},{label:"FP",value:num(cur(ent.fpCur,r.fp)),max:r.fp}],
     params:STATS.map(([k,l]) => ({label:l, value:String(r.v[k])})), secret:true}});
 }
@@ -2283,7 +2278,6 @@ function onEdit(e){
     if(e.type !== "change" || t.value === "") return;
     const path = t.dataset.preset, def = LIST_DEF[path];
     let pr = presetItem(def.presets()[+t.value]);
-    if(path === "maho.items") pr = {name:pr.name, effect:pr.effect, note:""};
     if(pveBan(path, pr)){ toast(`${SYS_SHORT[sysOf()]}では取得できません`); renderForm(); return; }
     if(isPve() && pr.effect) pr.effect = pveConvert(pr.effect, true).t;
 
@@ -2302,7 +2296,7 @@ function onEdit(e){
     if(e.type !== "change" || !t.files || !t.files[0]) return;
     t.files[0].text().then(txt => {
       const data = JSON.parse(txt);
-      if(!data || typeof data !== "object" || Array.isArray(data) || !data.master || !data.servant) throw new Error("format");
+      checkSheetData(data);
       /* 途中で失敗しても、読み込む前のシートに戻す */
       const prev = state;
       try{ loadSheet(data); }
@@ -2506,10 +2500,12 @@ function openAbout(){
   }
   window.scrollTo(0, 0);
 }
+/* アドレスの「#about」「#gm」を消す（履歴は増やさない） */
+function clearHash(){ try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){} }
 function hideAbout(){ document.body.classList.remove("about-open"); schedulePreview(); window.scrollTo(0, 0); }
 function closeAbout(){
   if(history.state && history.state.about){ history.back(); return; }   /* popstate で閉じる */
-  try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){}
+  clearHash();
   hideAbout();
 }
 window.addEventListener("popstate", () => {
@@ -2540,11 +2536,14 @@ function gmLoad(){
   const ek = d && typeof d.gmEdit === "string" ? d.gmEdit : "";
   gmEdit = ek && gmFind(ek) ? ek : null;
 }
+/* このツールのシートのJSONか確かめる（だめなら例外） */
+function checkSheetData(data){
+  if(!data || typeof data !== "object" || Array.isArray(data) || !data.master || !data.servant) throw new Error("format");
+  return data;
+}
 /* 読み込んだ内容がこのツールのシートか確かめ、整えて返す（だめなら例外） */
 function gmParse(text){
-  const data = JSON.parse(text);
-  if(!data || typeof data !== "object" || Array.isArray(data) || !data.master || !data.servant) throw new Error("format");
-  const s = normalize(data);
+  const s = normalize(checkSheetData(JSON.parse(text)));
   withSheet(s, () => buildDoc("all", compute(s)));
   return s;
 }
@@ -2618,7 +2617,7 @@ function renderGmDetail(){
   const no = gm.list.indexOf(e) + 1;
   el.hidden = false;
   el.innerHTML = `<h2>No.${no}　<span class="pvetag">${SYS_SHORT[sysOf(s)]}</span> ${esc(gmTitle(s))} ／ ${esc(s.servant.cls)}${s.servant.trueName ? "（" + esc(s.servant.trueName) + "）" : ""}</h2>
-    <div class="pv-bar"><div class="seg" role="group" aria-label="表示するシート">${Object.entries(PV_LABEL).filter(([k]) => !(k in has) || has[k]).map(([k,l]) =>
+    <div class="pv-bar"><div class="seg" role="group" aria-label="表示するシート">${Object.keys(PV_LABEL).filter(k => !(k in has) || has[k]).map(k =>
       `<button type="button" data-act="gmPv" data-pv="${k}" aria-pressed="${k === gmPv}">${GM_PV_SHORT[k]}</button>`).join("")}</div></div>
     <div class="pv-frame"><canvas id="gmPvCanvas" aria-label="選んだシートの画像"></canvas></div>
     <div class="gm-acts">
@@ -2692,7 +2691,7 @@ function hideGm(){ document.body.classList.remove("gm-open"); schedulePreview();
 function closeGm(){
   if(!document.body.classList.contains("gm-open")) return;
   if(history.state && history.state.gm){ hideGm(); history.back(); return; }
-  try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){}
+  clearHash();
   hideGm();
 }
 function gmAction(act, a){
