@@ -461,8 +461,12 @@ body.m .bnav{padding-left:calc(4px + env(safe-area-inset-left));padding-right:ca
           <li><b>免責。</b>本ツールの利用によって生じた損害（入力データの消失など）について、制作者は責任を負いません。入力内容はお使いの端末のブラウザにだけ保存されるため、大切なシートは「JSON出力」で控えを取ってください。</li>
           <li>この規約は予告なく変更することがあります。変更後は、変更後の規約が適用されます。</li>
         </ul></dd>
-      <dt>ツールのバージョン</dt><dd>バージョン1.21（2026年12月7日）</dd>
+      <dt>ツールのバージョン</dt><dd>バージョン1.22（2026年12月17日）</dd>
       <dt>変更履歴</dt><dd>
+        <b>バージョン1.22</b>（2026年12月17日）
+        <ul>
+          <li>従者（トループ）を召喚する宝具（名前・種別・効果に「従者召喚」または「トループ」を含む宝具）を取得したとき、従者（トループ）シートを自動で1体分用意するようにしました。サーヴァントの宝具だけでなく、マスター宝具（伝承保菌など）で取得した場合も対象です。すでに従者を入力しているときは何もしません。</li>
+        </ul>
         <b>バージョン1.21</b>（2026年12月7日）
         <ul>
           <li>内部のコードを整理し、重複していた処理をまとめて軽くしました（入力・計算・画像・JSON・コマ出力の結果は変わりません）。</li>
@@ -553,7 +557,7 @@ body.m .bnav{padding-left:calc(4px + env(safe-area-inset-left));padding-right:ca
   <div class="card" id="ab-env"><h2>動作環境</h2>
     <ul>
       <li>PC・スマートフォンの最新のブラウザ（Chrome／Edge／Safari／Firefox）。画面幅が狭いと自動でスマホ版の画面になります（メニューの「表示」で切り替え可）。</li>
-      <li>ツールのバージョン：バージョン1.21（保存・JSONのデータ形式は version 4）</li>
+      <li>ツールのバージョン：バージョン1.22（保存・JSONのデータ形式は version 4）</li>
     </ul>
   </div>
 </section>
@@ -954,6 +958,11 @@ const COMMAND_SPELLS = 3;   /* 令呪の画数 */
 const masterNpSkill = u => /伝承保菌/.test(String((u && u.name) || "")) || /マスター宝具/.test(String((u && u.effect) || ""));
 const hasMasterNP = (s = state) => s.master.unique.some(masterNpSkill);
 const masterNpSources = (s = state) => s.master.unique.filter(masterNpSkill).map(u => u.name || "名前なしのスキル");
+/* 従者（トループ）を召喚する宝具を持っているか：サーヴァントの宝具が先、なければマスター宝具。持ち主（"servant"／"master"／""）を返す */
+const TROOP_NP = /従者召喚|トループ/;
+const hasTroopNp = arr => (arr || []).some(x => TROOP_NP.test(`${x.name || ""}\n${x.kind || ""}\n${x.effect || ""}`));
+const troopNpOwner = (s = state) => hasTroopNp(s.servant.nps) ? "servant"
+  : hasMasterNP(s) && hasTroopNp(s.master.nps) ? "master" : "";
 const PVE_SOUL = ["魂喰らい","ソウルイーター","食人衝動","パラサイトイーター"];
 const isInfoType = t => /タイプ：情報探索系/.test(t || "");
 const sysBanMaster = (s = state) => isPve(s) ? PVE_BAN_MASTER : [];
@@ -2196,8 +2205,18 @@ function syncPvButtons(){
   document.querySelectorAll("[data-act='pv']").forEach(b => { if(b.dataset.pv in show) b.hidden = !show[b.dataset.pv]; });
   if(pvMode in show && !show[pvMode]) setPv("master");
 }
-function refresh(){ applySys(sysOf(state)); const R = compute(state); updateComputed(R); renderSummary(R); syncPvButtons(); schedulePreview(); syncGmBar(); syncModeUi(); }
-function showSheet(s){ state = normalize(s); renderForm(); }
+/* 従者を召喚する宝具を新しく取得したら（サーヴァントの宝具・マスター宝具とも）、従者（トループ）シートを1体分用意する。
+   シートを開いた時点の状態は基準にするだけで、入力済みの従者を消したり増やしたりはしない */
+let troopSeen = "";
+function autoTroop(){
+  const now = troopNpOwner(), was = troopSeen; troopSeen = now;
+  if(!now || was || state.troops.list.length) return;
+  state.troops.list.push(LIST_DEF["troops.list"].blank());
+  toast(`宝具を取得したため、従者（トループ）シートを用意しました（${"サブマスター・トループ"}タブ）`);
+  if(curTab === "extra") renderForm();
+}
+function refresh(){ autoTroop(); applySys(sysOf(state)); const R = compute(state); updateComputed(R); renderSummary(R); syncPvButtons(); schedulePreview(); syncGmBar(); syncModeUi(); }
+function showSheet(s){ state = normalize(s); troopSeen = troopNpOwner(); renderForm(); }
 /* 利用者の操作でシートを開く（新規作成・JSON読込・GM管理から編集）：変更として保存する */
 function loadSheet(s){ showSheet(s); touch(); saveDraftNow(); }
 const safeName = s => s.replace(/[\\/:*?"<>|\s]+/g, "_");
